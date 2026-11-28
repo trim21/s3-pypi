@@ -1,0 +1,44 @@
+[build-system]
+requires = ["pdm-backend"]
+build-backend = "pdm.backend"
+
+[project]
+name = "s3-pypi"
+version = "0.1.0"
+description = "Use an S3 bucket as a private PyPI registry — upload wheels and auto-generate PEP 503 static indexes."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+]
+dependencies = [
+    "click>=8.1",
+    "opendal>=0.45",
+    "packaging>=24",
+]
+
+[project.scripts]
+s3-pypi = "s3_pypi.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[tool.pdm.build]
+includes = ["src/"]
+package-dir = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
