@@ -247,6 +247,30 @@ class TestReadWrite:
         store.put_index("simple/x/index.html", "<html></html>")
         assert store.get_index("simple/x/index.html") == "<html></html>"
 
+    def test_put_index_content_types(self, store: Storage):
+        writes: list[tuple[str, str | None]] = []
+
+        class FakeOp:
+            def write(self, path: str, data: bytes, *, content_type: str | None = None) -> None:
+                writes.append((path, content_type))
+
+        store._op = FakeOp()  # type: ignore[assignment]
+        store.put_index("simple/index.html", "<html></html>")
+        store.put_index("simple/x/index.html", "<html></html>")
+        store.put_index("simple/x/index.json", "{}")
+
+        assert writes == [
+            ("simple/index.html", "text/html; charset=utf-8"),
+            ("simple/x/index.html", "text/html; charset=utf-8"),
+            ("simple/x/index.json", "application/vnd.pypi.simple.v1+json"),
+        ]
+
+    def test_from_uri_preserves_query_options(self, tmp_path: Path):
+        root = tmp_path / "Keep_Case"
+        store = Storage.from_uri(f"fs:///?root={root}")
+        store.write("simple/x/index.html", b"hello")
+        assert (root / "simple" / "x" / "index.html").read_bytes() == b"hello"
+
     def test_delete(self, store: Storage):
         store.write("x", b"y")
         store.delete("x")

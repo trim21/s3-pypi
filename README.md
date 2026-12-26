@@ -31,10 +31,29 @@ s3://bucket?endpoint=http://localhost:9000&region=us-east-1
 ./local-directory
 ```
 
-## Use with pip
+## Use with pip and uv
+
+With static website hosting enabled (index document `index.html`) and public read access,
+point clients at the **website** endpoint (not the S3 REST endpoint):
 
 ```bash
-pip install mypkg --index-url https://my-bucket.s3.amazonaws.com/simple/
+pip install mypkg --index-url http://my-bucket.s3-website-us-east-1.amazonaws.com/simple/
+uv pip install mypkg --index-url http://my-bucket.s3-website-us-east-1.amazonaws.com/simple/
 ```
 
-Bucket must have static website hosting enabled and public read access.
+### S3-compatible gateways (Silo, MinIO, R2)
+
+S3 API endpoints serve exact object keys and do not resolve `/simple/<pkg>/` to
+`index.html`. [`examples/Caddyfile`](examples/Caddyfile) is a minimal HTML gateway that
+rewrites Simple API paths to `index.html` object keys and reverse-proxies GET/HEAD
+requests to S3 (the bucket must allow anonymous GET):
+
+```bash
+S3_UPSTREAM=http://127.0.0.1:9000 S3_BUCKET=pypi \
+  caddy run --config examples/Caddyfile
+
+pip install mypkg --index-url http://127.0.0.1:8080/simple/
+uv pip install mypkg --index-url http://127.0.0.1:8080/simple/
+```
+
+The same file works unmodified in a container by mounting it to `/etc/caddy/Caddyfile`.
