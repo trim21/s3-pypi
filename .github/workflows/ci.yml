@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
-    branches: [main]
+    branches: [master]
 
 jobs:
   test:
@@ -14,9 +14,9 @@ jobs:
         python-version: ["3.10", "3.11", "3.12", "3.13"]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -102,3 +102,9 @@ jobs:
         run: |
           docker logs silo || true
           docker logs caddy || true
+
+  test-checks: # referenced in maintenance-bot conditions, must stay unique across all workflows
+    needs: [test, interop]
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "all test checks passed"
