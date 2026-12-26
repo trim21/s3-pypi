@@ -1,0 +1,16 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>trim21/renovate-config",
+    "local>trim21/renovate-config:python",
+    "local>trim21/renovate-config:monthly"
+  ],
+  "labels": ["ci:auto-merge", "dependencies"],
+  "rebaseWhen": "conflicted",
+  "packageRules": [
+    {
+      "matchDepTypes": ["requires-python"],
+      "enabled": false
+    }
+  ]
+}

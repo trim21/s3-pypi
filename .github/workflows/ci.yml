@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
-    branches: [main]
+    branches: [master]
 
 jobs:
   test:
@@ -25,3 +25,9 @@ jobs:
 
       - name: Test
         run: uv run pytest -v
+
+  test-checks: # referenced in maintenance-bot conditions, must stay unique across all workflows
+    needs: [test]
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "all test checks passed"
