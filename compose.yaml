@@ -1,0 +1,30 @@
+name: s3-pypi
+
+services:
+  silo:
+    image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-s3pypi}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-s3pypi-ci-secret}
+    ports:
+      - "127.0.0.1:9000:9000"
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck", "ready"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  caddy:
+    image: caddy:2.11.9
+    environment:
+      S3_UPSTREAM: http://silo:9000
+      S3_BUCKET: ${S3_BUCKET:-pypi-interop}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./examples/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      silo:
+        condition: service_healthy
