@@ -1,0 +1,32 @@
+# Minimal PEP 503 HTML gateway in front of an S3-compatible object storage endpoint.
+#
+# Bucket layout (produced by `s3-pypi upload` / `reindex`):
+#   wheels/<filename>.whl
+#   simple/index.html
+#   simple/<normalized-name>/index.html
+#
+# The bucket must allow anonymous HTTP GET (or set S3_UPSTREAM to a public-read
+# HTTP endpoint for the bucket) so Caddy can proxy GET/HEAD without SigV4 signing.
+#
+# Env overrides:
+#   CADDY_PORT    listen port inside Caddy (default: 8080)
+#   S3_UPSTREAM   S3 HTTP endpoint Caddy proxies to (default: http://127.0.0.1:9000)
+#   S3_BUCKET     bucket name holding the registry (default: pypi)
+#
+# Usage:
+#   S3_UPSTREAM=http://127.0.0.1:9000 S3_BUCKET=pypi \
+#     caddy run --config examples/Caddyfile
+#   pip install --index-url http://127.0.0.1:8080/simple/ <pkg>
+{
+	admin off
+}
+
+http://:{$CADDY_PORT:8080} {
+	# Turn directory URLs into index.html object keys, then prepend /<bucket>
+	# for path-style S3 URLs; wheel and other paths pass through unchanged.
+	uri path_regexp ^/simple/([^/]+)/?$ /simple/$1/index.html
+	uri path_regexp ^/simple/?$ /simple/index.html
+	uri path_regexp ^(.*)$ /{$S3_BUCKET:pypi}$1
+
+	reverse_proxy {$S3_UPSTREAM:http://127.0.0.1:9000}
+}

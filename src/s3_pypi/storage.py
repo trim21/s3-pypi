@@ -121,7 +121,7 @@ class Storage:
             Storage.from_uri("./local-dir")
         """
         if "://" in uri:
-            op = opendal.Operator(uri)
+            op = opendal.Operator.from_uri(uri)
             return cls(op)
         op = opendal.Operator("fs", root=uri)
         return cls(op, local_root=uri)
@@ -296,8 +296,13 @@ class Storage:
         return raw.decode("utf-8") if raw else None
 
     def put_index(self, key: str, content: str) -> None:
-        """Write an index page (HTML or JSON)."""
-        self._op.write(key, content.encode("utf-8"))
+        """Write an index page (HTML or JSON) with its PEP 503/691 media type."""
+        content_type = (
+            "text/html; charset=utf-8"
+            if key.endswith(".html")
+            else "application/vnd.pypi.simple.v1+json"
+        )
+        self._op.write(key, content.encode("utf-8"), content_type=content_type)
 
     def cleanup_orphan_pages(self, active_packages: set[str]) -> list[str]:
         """Delete ``simple/<pkg>/`` pages whose package no longer has wheels.

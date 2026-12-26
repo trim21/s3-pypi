@@ -26,8 +26,50 @@ jobs:
       - name: Test
         run: uv run pytest -v
 
+  interop:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      MINIO_ROOT_USER: s3pypi
+      MINIO_ROOT_PASSWORD: s3pypi-ci-secret
+      S3_ACCESS_KEY: s3pypi
+      S3_SECRET_KEY: s3pypi-ci-secret
+      S3_BUCKET: pypi-interop
+      S3_ENDPOINT: http://127.0.0.1:9000
+      INDEX_URL: http://127.0.0.1:8080/simple/
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --locked
+
+      - name: Start Silo and Caddy (Docker Compose)
+        run: |
+          docker compose up -d --wait
+          docker compose exec -T silo mcli alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+          docker compose exec -T silo mcli mb "local/$S3_BUCKET"
+          docker compose exec -T silo mcli anonymous set download "local/$S3_BUCKET"
+
+      - name: Test pip and uv interoperability
+        run: uv run --no-sync pytest tests/e2e_interop.py -v
+
+      - name: Print container logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop Docker Compose services
+        if: always()
+        run: docker compose down -v
+
   test-checks: # referenced in maintenance-bot conditions, must stay unique across all workflows
-    needs: [test]
+    needs: [test, interop]
     runs-on: ubuntu-slim
     steps:
       - run: echo "all test checks passed"
