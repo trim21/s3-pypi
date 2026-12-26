@@ -39,6 +39,31 @@ jobs:
       S3_ENDPOINT: http://127.0.0.1:9000
       INDEX_URL: http://127.0.0.1:8080/simple/
 
+    services:
+      silo:
+        image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z
+        command: server /data
+        env:
+          MINIO_ROOT_USER: s3pypi
+          MINIO_ROOT_PASSWORD: s3pypi-ci-secret
+        ports:
+          - "9000:9000"
+        options: >-
+          --health-cmd "silo healthcheck ready"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+
+      caddy:
+        image: caddy:2.11.9
+        env:
+          S3_UPSTREAM: http://silo:9000
+          S3_BUCKET: pypi-interop
+        ports:
+          - "8080:8080"
+        volumes:
+          - ${{ github.workspace }}/examples/Caddyfile:/etc/caddy/Caddyfile:ro
+
     steps:
       - uses: actions/checkout@v7
 
@@ -50,40 +75,13 @@ jobs:
       - name: Sync dependencies
         run: uv sync --locked
 
-      - name: Start Silo (S3) container
+      - name: Initialize Silo bucket and wait for Caddy
         run: |
-          docker network create s3-pypi-ci
-          docker run -d --name silo --network s3-pypi-ci \
-            -p 127.0.0.1:9000:9000 \
-            -e MINIO_ROOT_USER \
-            -e MINIO_ROOT_PASSWORD \
-            pgsty/silo:RELEASE.2026-12-26T00-00-00Z server /data
-
-          ready=0
-          for _ in $(seq 1 60); do
-            if docker exec silo silo healthcheck ready >/dev/null 2>&1; then
-              ready=1
-              break
-            fi
-            sleep 1
-          done
-          if [ "$ready" -ne 1 ]; then
-            docker logs silo
-            exit 1
-          fi
-
-          docker exec silo mcli alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
-          docker exec silo mcli mb "local/$S3_BUCKET"
-          docker exec silo mcli anonymous set download "local/$S3_BUCKET"
-
-      - name: Start Caddy gateway container
-        run: |
-          docker run -d --name caddy --network s3-pypi-ci \
-            -p 127.0.0.1:8080:8080 \
-            -e S3_UPSTREAM=http://silo:9000 \
-            -e S3_BUCKET \
-            -v "$PWD/examples/Caddyfile:/etc/caddy/Caddyfile:ro" \
-            caddy:2.11.9
+          silo_id=$(docker ps -q --filter "name=^silo_" | head -n 1)
+          test -n "$silo_id"
+          docker exec "$silo_id" mcli alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+          docker exec "$silo_id" mcli mb "local/$S3_BUCKET"
+          docker exec "$silo_id" mcli anonymous set download "local/$S3_BUCKET"
 
           for _ in $(seq 1 30); do
             if curl -s -o /dev/null http://127.0.0.1:8080/; then
@@ -91,17 +89,10 @@ jobs:
             fi
             sleep 1
           done
-          docker logs caddy
           exit 1
 
       - name: Test pip and uv interoperability
         run: uv run --no-sync pytest tests/e2e_interop.py -v
-
-      - name: Dump container logs on failure
-        if: failure()
-        run: |
-          docker logs silo || true
-          docker logs caddy || true
 
   test-checks: # referenced in maintenance-bot conditions, must stay unique across all workflows
     needs: [test, interop]
