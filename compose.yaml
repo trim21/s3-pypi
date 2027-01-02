@@ -2,7 +2,7 @@ name: s3-pypi
 
 services:
   silo:
-    image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z
+    image: pgsty/silo:RELEASE.2027-01-01T00-00-00Z
     command: ["server", "/data"]
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-s3pypi}
